@@ -8,9 +8,14 @@ on:
     branches:
       - main
 
+permissions: {}
+
 jobs:
   rescript-check:
     runs-on: ubuntu-latest
+    # Only actions/checkout uses the token.
+    permissions:
+      contents: read
 
     steps:
       - name: Checkout code
