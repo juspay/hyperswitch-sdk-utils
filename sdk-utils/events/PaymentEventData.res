@@ -24,6 +24,33 @@ type cardInfo = {
   isExpiryValid: bool,
 }
 
+let standardBinLength = 6
+let extendedBinLength = 8
+let extendedBinPanLength = 16
+let fixedLengthBrands = ["MASTERCARD", "DISCOVER", "JCB"]
+let variableLengthBrands = ["VISA", "UNIONPAY"]
+
+let isExtendedBinAllowed = (~brand: string, ~isComplete16: bool=false) => {
+  let normalizedBrand = brand->String.replaceRegExp(%re("/[^a-zA-Z]/g"), "")->String.toUpperCase
+  fixedLengthBrands->Array.includes(normalizedBrand) ||
+    (isComplete16 && variableLengthBrands->Array.includes(normalizedBrand))
+}
+
+let getTruncatedBins = (~digits: string, ~brand: string, ~isComplete16: bool=false) => {
+  let len = digits->String.length
+  let bin = if len >= standardBinLength {
+    Some(digits->String.substring(~start=0, ~end=standardBinLength))
+  } else {
+    None
+  }
+  let extendedBin = if len >= extendedBinLength && isExtendedBinAllowed(~brand, ~isComplete16) {
+    Some(digits->String.substring(~start=0, ~end=extendedBinLength))
+  } else {
+    None
+  }
+  (bin, extendedBin)
+}
+
 let buildCardInfo = (
   ~cardNumber: string,
   ~expiry: string,
@@ -33,19 +60,15 @@ let buildCardInfo = (
   let cleanNumber = cardNumber->Validation.clearSpaces
   let len = cleanNumber->String.length
 
-  let bin = if len >= 6 {
-    Some(cleanNumber->String.substring(~start=0, ~end=6))
-  } else {
-    None
-  }
+  let isCardNumberValid = Validation.cardValid(cardNumber, brand)
+  let isCardNumberComplete =
+    Validation.isCardNumberEqualsMax(cleanNumber, brand) && isCardNumberValid
 
-  let extendedBin = if len >= 8 {
-    Some(cleanNumber->String.substring(~start=0, ~end=8))
-  } else {
-    None
-  }
-
-  let isCardNumberComplete = Validation.isCardNumberEqualsMax(cleanNumber, brand)
+  let (bin, extendedBin) = getTruncatedBins(
+    ~digits=cleanNumber,
+    ~brand,
+    ~isComplete16=isCardNumberComplete && len == extendedBinPanLength,
+  )
 
   let last4 = if isCardNumberComplete {
     Some(cleanNumber->String.substring(~start=len - 4, ~end=len))
@@ -71,10 +94,8 @@ let buildCardInfo = (
     None
   }
 
-  let isCardNumberValid = Validation.cardValid(cardNumber, brand)
   let isExpiryValid = Validation.checkCardExpiry(expiry)
 
-  let isCardNumberComplete = isCardNumberComplete && isCardNumberValid
   let isExpiryComplete = isExpiryValid
   let isCvcComplete = Validation.checkCardCVC(cvc, brand)
 
@@ -113,14 +134,12 @@ let buildCardInfoFromSavedCard = (
   }
   let formattedExpiry = `${expiryMonth}/${shortYear}`
 
-  let extendedBin = if bin->String.length >= 8 {
-    Some(bin->String.substring(~start=0, ~end=8))
-  } else {
-    None
-  }
+  let (bin, extendedBin) = getTruncatedBins(~digits=bin->Validation.clearSpaces, ~brand)
+  let lastLen = last4->String.length
+  let last4 = lastLen > 4 ? last4->String.substring(~start=lastLen - 4, ~end=lastLen) : last4
 
   {
-    bin: Some(bin),
+    bin,
     extendedBin,
     last4: Some(last4),
     brand: Some(brand),
