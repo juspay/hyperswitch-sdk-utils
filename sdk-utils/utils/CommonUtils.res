@@ -218,3 +218,16 @@ let getDisplayName = text => {
   ->Array.map(capitalizeWord)
   ->Array.join(" ")
 }
+
+let getOptionalObj = (dict, key) => {
+  dict
+  ->Dict.get(key)
+  ->Option.flatMap(JSON.Decode.object)
+}
+
+let getNonEmptyOption = str => {
+  switch str {
+  | Some(s) => s->String.length > 0 ? Some(s) : None
+  | None => None
+  }
+}
